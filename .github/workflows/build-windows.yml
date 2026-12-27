@@ -1,0 +1,73 @@
+name: Windows x64 baseline
+on:
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: Build Dolphin as well as testing the input tools
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: windows-baseline
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get pinned upstream source
+        uses: actions/checkout@v4
+        with:
+          repository: dolphin-emu/dolphin
+          ref: daf8c466d4e0828fb5047ee55c6835d02113e7de
+          path: upstream
+          submodules: ${{ inputs.full_build && 'recursive' || 'false' }}
+          persist-credentials: false
+      - name: Compile and test controller tools
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cd PadBridge
+          cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /MT bridge.cpp winmm.lib /Fe:PadBridge.exe || exit /b 1
+          cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /MT /I"..\upstream\Source\Core" PadCheck.cpp || exit /b 1
+          PadBridge.exe --test || exit /b 1
+          PadCheck.exe --test || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-input-tools
+          path: PadBridge/*.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Build upstream GUI
+        if: inputs.full_build
+        working-directory: upstream
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake --preset ninja-release-x64 -DENABLE_TESTS=OFF -DENABLE_AUTOUPDATE=OFF || exit /b 1
+          cmake --build --preset ninja-build-release-x64 --target dolphin-emu --parallel 3 || exit /b 1
+      - name: Stage portable files
+        if: inputs.full_build
+        run: |
+          $bin = 'upstream/build/release/x64/Binaries'
+          if (!(Test-Path "$bin/Dolphin.exe")) { throw 'Missing Dolphin.exe' }
+          New-Item -ItemType Directory package | Out-Null
+          Get-ChildItem $bin -Exclude Sys,Licenses,COPYING,*.pdb,*.lib,*.exp | Copy-Item -Destination package -Recurse
+          Copy-Item upstream/Data/Sys,upstream/LICENSES,upstream/COPYING -Destination package -Recurse
+          New-Item package/portable.txt -ItemType File | Out-Null
+          git -C upstream rev-parse HEAD | Set-Content package/upstream-revision.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.full_build
+        with:
+          name: Dolphin-Windows-baseline
+          path: package/
+          if-no-files-found: error
+          retention-days: 3
