@@ -1,3 +1,6 @@
+#include "Core/HW/GCPadEmu.h"
+#include <QElapsedTimer>
+#include <QPushButton>
 #include "DolphinQt/Settings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/SI/SI_Device.h"
@@ -17,11 +20,35 @@
 
 namespace EightPad {
 Pads ReadBridge();
+
+static bool Enabled(int port)
+{
+  return port < 4 ?
+    Config::Get(Config::GetInfoForSIDevice(port)) == SerialInterface::SIDEVICE_GC_CONTROLLER :
+    Settings::GetQSettings().value(QStringLiteral("EightPad/Enabled%1").arg(port + 1), false).toBool();
+}
+
+static bool HasMotor(int port)
+{
+  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
+  auto* group = Pad::GetGroup(port, PadGroup::Rumble);
+  return group && !group->controls.empty() && group->controls[0]->control_ref->BoundCount() > 0;
+}
+
+static void SendMotor(int port, bool on)
+{
+  if (!Pad::IsInitialized())
+    return;
+  if (on)
+    Pad::Rumble(port, 0.65);
+  else
+    Pad::ResetRumble(port);
+}
 void Show(QWidget* parent)
 {
   QDialog dialog(parent);
   dialog.setWindowTitle(QStringLiteral("8-Pad Lab | Input diagnostics"));
-  dialog.resize(820, 430);
+  dialog.resize(980, 520);
   auto* layout = new QVBoxLayout(&dialog);
   layout->addWidget(new QLabel(QStringLiteral(
     "Press 1-8 to route Dolphin Port 1 to a slot. Press 0 for configured ports.\n"
@@ -39,10 +66,10 @@ void Show(QWidget* parent)
   }
   auto* simulate = new QCheckBox(QStringLiteral("Simulate unused slots (alternating A/B and stick sweep)"));
   layout->addWidget(simulate);
-  auto* table = new QTableWidget(8, 6);
+  auto* table = new QTableWidget(8, 7);
   table->setHorizontalHeaderLabels({QStringLiteral("Player"), QStringLiteral("Source"),
     QStringLiteral("Buttons (hex)"), QStringLiteral("Stick X/Y"), QStringLiteral("C X/Y"),
-    QStringLiteral("L/R")});
+    QStringLiteral("L/R"), QStringLiteral("Rumble")});
   table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   table->verticalHeader()->hide();
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -51,9 +78,43 @@ void Show(QWidget* parent)
       table->setItem(i, j, new QTableWidgetItem);
   layout->addWidget(table);
   layout->addWidget(new QLabel(QStringLiteral("A = 0100     B = 0200     Start = 1000     Stick center = 128 / 128")));
+  layout->addWidget(new QLabel(QStringLiteral(
+    "Rumble uses each row's saved Motor output, independent of input switching. "
+    "Assign different devices for independent vibration.")));
+  auto* stop = new QPushButton(QStringLiteral("Stop all test pulses"));
+  stop->setAutoDefault(false);
+  layout->addWidget(stop);
+  Pulses pulses;
+  QElapsedTimer elapsed;
+  elapsed.start();
+  auto now = [&] { return static_cast<unsigned long long>(elapsed.elapsed()); };
+  std::array<QPushButton*, 8> buttons{};
+  for (int i = 0; i < 8; ++i)
+  {
+    auto* button = buttons[i] = new QPushButton(QStringLiteral("Checking"));
+    button->setAutoDefault(false);
+    button->setEnabled(false);
+    table->setCellWidget(i, 6, button);
+    QObject::connect(button, &QPushButton::clicked, &dialog, [&, i] {
+      if (dialog.isActiveWindow() && Pad::IsInitialized() && Enabled(i) && HasMotor(i))
+        pulses.start(i, now(), SendMotor);
+    });
+  }
+  QObject::connect(stop, &QPushButton::clicked, &dialog, [&] { pulses.stop(SendMotor); });
   QTimer timer;
   unsigned tick = 0;
   QObject::connect(&timer, &QTimer::timeout, &dialog, [&] {
+    std::array<bool, 8> available{};
+    for (int i = 0; i < 8; ++i)
+    {
+      const bool enabled = dialog.isActiveWindow() && Pad::IsInitialized() && Enabled(i);
+      available[i] = enabled && HasMotor(i);
+      buttons[i]->setEnabled(available[i] && !pulses.active(i));
+      buttons[i]->setText(!enabled ? QStringLiteral("Off") :
+        !available[i] ? QStringLiteral("No motor") :
+        pulses.active(i) ? QStringLiteral("Pulsing") : QStringLiteral("Test P%1").arg(i + 1));
+    }
+    pulses.update(now(), available, SendMotor);
     const int selected = target->currentIndex() - 1;
     GCPadStatus local{};
     local.isConnected = false;
@@ -70,10 +131,7 @@ void Show(QWidget* parent)
       {
         if (port == selected || (port == 0 && selected >= 0))
           continue;
-        const bool enabled = port < 4 ?
-          Config::Get(Config::GetInfoForSIDevice(port)) == SerialInterface::SIDEVICE_GC_CONTROLLER :
-          Settings::GetQSettings().value(QStringLiteral("EightPad/Enabled%1").arg(port + 1), false).toBool();
-        if (enabled)
+        if (Enabled(port))
         {
           configured[port] = true;
           physical[port] = Pad::GetStatus(port);
@@ -99,5 +157,7 @@ void Show(QWidget* parent)
   });
   timer.start(33);
   dialog.exec();
+  timer.stop();
+  pulses.stop(SendMotor);
 }
 }
