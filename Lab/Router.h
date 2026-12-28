@@ -19,7 +19,7 @@ inline Pads Route(const Pads& physical, const GCPadStatus& local, int selected,
       const unsigned phase = (tick + 32u * static_cast<unsigned>(i)) % 256;
       g.stickX = static_cast<u8>(phase);
       g.stickY = static_cast<u8>(255 - phase);
-      g.button = phase < 128 ? PAD_BUTTON_A : PAD_BUTTON_B;
+      g.button = static_cast<u16>(phase < 128 ? PAD_BUTTON_A : PAD_BUTTON_B);
       g.analogA = phase < 128 ? 255 : 0;
       g.analogB = phase < 128 ? 0 : 255;
     }
