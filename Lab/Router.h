@@ -32,3 +32,35 @@ inline Pads Route(const Pads& physical, const GCPadStatus& local, int selected,
   return result;
 }
 }
+
+namespace EightPad {
+class Pulses
+{
+  std::array<unsigned long long, 8> until{};
+public:
+  bool active(int port) const { return until.at(port) != 0; }
+
+  template<class Send>
+  void start(int port, unsigned long long now, Send send)
+  {
+    if (port < 0 || port >= 8 || active(port))
+      return;
+    until[port] = now + 350;
+    send(port, true);
+  }
+
+  template<class Send>
+  void update(unsigned long long now, const std::array<bool, 8>& available, Send send)
+  {
+    for (int port = 0; port < 8; ++port)
+      if (active(port) && (!available[port] || now >= until[port]))
+      {
+        until[port] = 0;
+        send(port, false);
+      }
+  }
+
+  template<class Send>
+  void stop(Send send) { update(0, {}, send); }
+};
+}
