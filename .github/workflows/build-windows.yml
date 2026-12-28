@@ -1,5 +1,8 @@
 name: Windows x64 baseline
 on:
+  push:
+    branches: [main]
+    paths: [build-request.txt]
   workflow_dispatch:
     inputs:
       full_build:
@@ -27,7 +30,7 @@ jobs:
           repository: dolphin-emu/dolphin
           ref: daf8c466d4e0828fb5047ee55c6835d02113e7de
           path: upstream
-          submodules: ${{ inputs.full_build && 'recursive' || 'false' }}
+          submodules: ${{ (github.event_name == 'push' || inputs.full_build) && 'recursive' || 'false' }}
           persist-credentials: false
       - name: Compile and test controller tools
         shell: cmd
@@ -46,7 +49,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Build upstream GUI
-        if: inputs.full_build
+        if: github.event_name == 'push' || inputs.full_build
         working-directory: upstream
         shell: cmd
         run: |
@@ -55,7 +58,7 @@ jobs:
           cmake --preset ninja-release-x64 -DENABLE_TESTS=OFF -DENABLE_AUTOUPDATE=OFF || exit /b 1
           cmake --build --preset ninja-build-release-x64 --target dolphin-emu --parallel 3 || exit /b 1
       - name: Stage portable files
-        if: inputs.full_build
+        if: github.event_name == 'push' || inputs.full_build
         run: |
           $bin = 'upstream/build/release/x64/Binaries'
           if (!(Test-Path "$bin/Dolphin.exe")) { throw 'Missing Dolphin.exe' }
@@ -65,7 +68,7 @@ jobs:
           New-Item package/portable.txt -ItemType File | Out-Null
           git -C upstream rev-parse HEAD | Set-Content package/upstream-revision.txt
       - uses: actions/upload-artifact@v4
-        if: inputs.full_build
+        if: github.event_name == 'push' || inputs.full_build
         with:
           name: Dolphin-Windows-baseline
           path: package/
