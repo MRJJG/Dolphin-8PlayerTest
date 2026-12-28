@@ -1,1 +1,1 @@
-Build 03 - Eight configurable host controller mappings
+Build 04 - Independent rumble output checks for eight mapped ports
