@@ -1,6 +1,6 @@
 # Dolphin Windows input lab
 
-Open **8-Pad Lab** from the menu bar while emulation is stopped. Configure Dolphin Port 1 as a Standard Controller first. Keep the lab focused. Keys 1–8 select the destination for Port 1, and 0 uses only the bridge. Check Simulate unused slots to fill disconnected slots with independent stick sweeps and A/B presses. The selected slot takes priority over bridge data. Verify that moving Port 1 to another row releases the old row with simulation off.
+Open **8-Pad Lab** from the menu bar while emulation is stopped. In Settings → Controllers select Standard Controller and Configure on any of Ports 1–8. Ports 5–8 are optional host mappings. Verify a distinct key on each after restarting. Keep the lab focused. Keys 1–8 select the destination for Port 1, and 0 reads all configured ports, falling back to bridge inputs on unconfigured rows. Check Simulate unused slots to fill disconnected slots with independent stick sweeps and A/B presses. The selected slot takes priority over bridge data. Verify that moving Port 1 to another row releases the old row with simulation off.
 
 This is a host-side monitor. It does not change console ports or gameplay. You do not need the external tools for single-controller testing.
 
