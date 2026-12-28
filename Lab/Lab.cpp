@@ -1,3 +1,6 @@
+#include "DolphinQt/Settings.h"
+#include "Core/Config/MainSettings.h"
+#include "Core/HW/SI/SI_Device.h"
 #include "Router.h"
 #include "Core/HW/GCPad.h"
 #include "InputCommon/ControlReference/ControlReference.h"
@@ -21,13 +24,13 @@ void Show(QWidget* parent)
   dialog.resize(820, 430);
   auto* layout = new QVBoxLayout(&dialog);
   layout->addWidget(new QLabel(QStringLiteral(
-    "Press 1-8 to route Dolphin Port 1 to a slot. Press 0 for bridge inputs only.\n"
+    "Press 1-8 to route Dolphin Port 1 to a slot. Press 0 for configured ports.\n"
     "Diagnostics only. These slots do not change game controls.")));
   auto* target = new QComboBox;
-  target->addItem(QStringLiteral("Bridge only"));
+  target->addItem(QStringLiteral("Configured ports + bridge"));
   for (int i = 1; i <= 8; ++i)
     target->addItem(QStringLiteral("Port 1 to P%1").arg(i));
-  target->setCurrentIndex(1);
+  target->setCurrentIndex(0);
   layout->addWidget(target);
   for (int i = 0; i <= 8; ++i)
   {
@@ -54,15 +57,30 @@ void Show(QWidget* parent)
     const int selected = target->currentIndex() - 1;
     GCPadStatus local{};
     local.isConnected = false;
-    if (selected >= 0 && Pad::IsInitialized() && dialog.isActiveWindow())
+    auto physical = ReadBridge();
+    std::array<bool, 8> configured{};
+    if (Pad::IsInitialized() && dialog.isActiveWindow())
     {
       g_controller_interface.UpdateInput();
       const bool old = ControlReference::GetInputGate();
       ControlReference::SetInputGate(true);
-      local = Pad::GetStatus(0);
+      if (selected >= 0)
+        local = Pad::GetStatus(0);
+      for (int port = 0; port < 8; ++port)
+      {
+        if (port == selected || (port == 0 && selected >= 0))
+          continue;
+        const bool enabled = port < 4 ?
+          Config::Get(Config::GetInfoForSIDevice(port)) == SerialInterface::SIDEVICE_GC_CONTROLLER :
+          Settings::GetQSettings().value(QStringLiteral("EightPad/Enabled%1").arg(port + 1), false).toBool();
+        if (enabled)
+        {
+          configured[port] = true;
+          physical[port] = Pad::GetStatus(port);
+        }
+      }
       ControlReference::SetInputGate(old);
     }
-    const auto physical = ReadBridge();
     const auto frame = Route(physical, local, selected, simulate->isChecked(), tick++);
     auto pair = [](int x, int y) { return QStringLiteral("%1 / %2").arg(x).arg(y); };
     for (int i = 0; i < 8; ++i)
@@ -71,6 +89,7 @@ void Show(QWidget* parent)
       table->item(i, 0)->setText(QStringLiteral("P%1").arg(i + 1));
       table->item(i, 1)->setText(!g.isConnected ? QStringLiteral("Off") :
         i == selected ? QStringLiteral("Port 1") :
+        configured[i] && physical[i].isConnected ? QStringLiteral("Mapped") :
         physical[i].isConnected ? QStringLiteral("Bridge") : QStringLiteral("Simulated"));
       table->item(i, 2)->setText(QStringLiteral("%1").arg(unsigned(g.button), 4, 16, QLatin1Char('0')).toUpper());
       table->item(i, 3)->setText(pair(g.stickX, g.stickY));
