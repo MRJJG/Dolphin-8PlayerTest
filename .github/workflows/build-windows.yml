@@ -1,4 +1,4 @@
-name: Windows x64 baseline
+name: Windows x64 input lab
 on:
   push:
     branches: [main]
@@ -42,13 +42,19 @@ jobs:
           cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /MT /I"..\upstream\Source\Core" PadCheck.cpp || exit /b 1
           PadBridge.exe --test || exit /b 1
           PadCheck.exe --test || exit /b 1
+          cd ..\Lab
+          cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /MT /I"..\upstream\Source\Core" Test.cpp || exit /b 1
+          Test.exe || exit /b 1
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-input-tools
           path: PadBridge/*.exe
           if-no-files-found: error
           retention-days: 3
-      - name: Build upstream GUI
+      - name: Integrate host input diagnostics
+        if: github.event_name == 'push' || inputs.full_build
+        run: ./Lab/Install.ps1
+      - name: Build Dolphin with input lab
         if: github.event_name == 'push' || inputs.full_build
         working-directory: upstream
         shell: cmd
@@ -70,7 +76,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' || inputs.full_build
         with:
-          name: Dolphin-Windows-baseline
+          name: Dolphin-Windows-InputLab
           path: package/
           if-no-files-found: error
           retention-days: 3
