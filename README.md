@@ -11,3 +11,9 @@ From the extracted input tools folder, run PadBridge.exe --list. Run PadBridge.e
 The sample mapping assumes buttons 1–8 are A/B/X/Y/L/R/Z/Start, X/Y and R/U are sticks, and POV is the D-pad. Triggers are digital. Drivers vary. Check neutral readings and device IDs after reconnecting.
 
 Dolphin source and license for this build are available at https://github.com/dolphin-emu/dolphin/tree/daf8c466d4e0828fb5047ee55c6835d02113e7de. This is an independent experiment.
+
+## Rumble check
+
+With emulation stopped, select Standard Controller in Settings → Controllers. Configure Rumble → Motor for each device. In 8-Pad Lab, Test P1 through Test P8 each send a 350 ms pulse to that row's saved output. No motor means no resolved output binding. A button indicates a binding, not proof that the hardware vibrates. Stop all, closing the lab, losing focus or losing the binding ends pending pulses. Simulation and switching the input source do not reroute output.
+
+With one controller, bind only P8, verify P8, then move its Motor binding to P1 and repeat. With two controllers, bind P1 and P8 to different devices, test individually, then overlap them. Check that each motor stops separately. Shared device bindings cannot provide independent physical vibration. There is no new game-side rumble protocol in this build.
