@@ -1,1 +1,1 @@
-Build 02 - Explicit 16-bit button mask for MSVC
+Build 03 - Eight configurable host controller mappings
