@@ -1,8 +1,10 @@
-# Dolphin Windows input experiments
+# Dolphin Windows input lab
 
-Run **Actions → Windows x64 baseline → Run workflow** on main. Leave full_build checked for a portable upstream Dolphin build, or clear it to test only the Windows input tools. Artifacts expire after three days. No automatic builds.
+Open **8-Pad Lab** from the menu bar while emulation is stopped. Configure Dolphin Port 1 as a Standard Controller first. Keep the lab focused. Keys 1–8 select the destination for Port 1, and 0 uses only the bridge. Check Simulate unused slots to fill disconnected slots with independent stick sweeps and A/B presses. The selected slot takes priority over bridge data. Verify that moving Port 1 to another row releases the old row with simulation off.
 
-This baseline does not route extra pads into emulation. The two tools are separate from Dolphin. No games, saves or keys are needed.
+This is a host-side monitor. It does not change console ports or gameplay. You do not need the external tools for single-controller testing.
+
+Change build-request.txt on main for a serialized full build, or use Actions → Windows x64 input lab → Run workflow. Artifacts expire in three days. Extract each build into its own directory to keep portable settings separate.
 
 From the extracted input tools folder, run PadBridge.exe --list. Run PadBridge.exe 0 1 2 3 to map four example WinMM device IDs to slots 5–8, or pass eight distinct IDs for slots 1–8. While it runs, launch PadCheck.exe in a second terminal for a single snapshot. Ctrl+C stops the bridge. Both tools accept --test.
 
